@@ -1,5 +1,7 @@
 # Bitstore WinSSH
 
+![image](https://private-user-images.githubusercontent.com/296711/732148969-fc6c7201-f2c8-4571-9a76-b213a2f626cb.png?jwt=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJnaXRodWIuY29tIiwiYXVkIjoicmF3LmdpdGh1YnVzZXJjb250ZW50LmNvbSIsImtleSI6ImtleTUiLCJleHAiOjE3OTY2NDk0ODYsIm5iZiI6MTc5NjY0OTE4NiwicGF0aCI6Ii8yOTY3MTEvNzMyMTQ4OTY5LWZjNmM3MjAxLWYyYzgtNDU3MS05YTc2LWIyMTNhMmY2MjZjYi5wbmc_WC1BbXotQWxnb3JpdGhtPUFXUzQtSE1BQy1TSEEyNTYmWC1BbXotQ3JlZGVudGlhbD1BS0lBVkNPRFlMU0E1M1BRSzRaQSUyRjIwMjYxMjA3JTJGdXMtZWFzdC0xJTJGczMlMkZhd3M0X3JlcXVlc3QmWC1BbXotRGF0ZT0yMDI2MTIwN1QxMzEzMDZaJlgtQW16LUV4cGlyZXM9MzAwJlgtQW16LVNpZ25hdHVyZT00NTAxMDI2ZWVjM2JhYjRjYTRjMmYyMTdmNjU0NGRmYmVmNzM1YmJkNTJmOWVjNzBjYjRiYTMzNmVkMDhiYzMxJlgtQW16LVNpZ25lZEhlYWRlcnM9aG9zdCZyZXNwb25zZS1jb250ZW50LXR5cGU9aW1hZ2UlMkZwbmcifQ.L6blHXe4fGajje1g9sfp9Zq9xgkAz0kzyYaPP83GKu8)
+
 A two-panel file manager for local folders and remote servers over SFTP, with a built-in SSH terminal. Written in C++20 with Qt 6. Windows 11 is the main target; it also runs on Linux and macOS.
 
 > **Status:** early development (version 0.1.0). The features below work; [see what is not built yet](#not-built-yet).
