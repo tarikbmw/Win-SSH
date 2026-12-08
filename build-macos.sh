@@ -27,6 +27,9 @@
 #                       with a profile stored by `xcrun notarytool
 #                       store-credentials PROFILE`; needs --sign
 #   --run               open the app after building
+#
+# Environment: QT_MIRROR=URL downloads Qt from this mirror only, e.g.
+#   QT_MIRROR=https://ftp.fau.de/qtproject/ ./build-macos.sh
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
@@ -98,8 +101,39 @@ if [ -z "$QT" ]; then
         echo "==> Downloading Qt $QT_VERSION for macOS"
         command -v python3 >/dev/null 2>&1 || { echo "python3 is needed to download Qt." >&2; exit 1; }
         python3 -m venv "$DEPS/aqt"
-        "$DEPS/aqt/bin/pip" install --quiet --upgrade aqtinstall
-        "$DEPS/aqt/bin/aqt" install-qt mac desktop "$QT_VERSION" clang_64 -O "$DEPS/qt"
+        "$DEPS/aqt/bin/pip" install --quiet --disable-pip-version-check --upgrade aqtinstall
+        # download.qt.io sends each download to a nearby mirror, and aqt gives
+        # up as soon as one mirror fails (a dead host or a bad certificate).
+        # So try several mirrors in turn; QT_MIRROR=URL picks one yourself.
+        if [ -n "${QT_MIRROR:-}" ]; then
+            MIRRORS=("$QT_MIRROR")
+        else
+            MIRRORS=(
+                https://download.qt.io/
+                https://ftp.fau.de/qtproject/
+                https://qt-mirror.dannhauer.de/
+                https://mirrors.ocf.berkeley.edu/qt/
+                https://master.qt.io/
+            )
+        fi
+        QT_OK=
+        for MIRROR in "${MIRRORS[@]}"; do
+            echo "==> Trying Qt mirror $MIRROR"
+            rm -rf "$DEPS/qt/$QT_VERSION" # drop what a failed attempt left
+            if "$DEPS/aqt/bin/aqt" install-qt --base "$MIRROR" \
+                mac desktop "$QT_VERSION" clang_64 -O "$DEPS/qt" &&
+                [ -f "$QT/lib/cmake/Qt6/Qt6Config.cmake" ]; then
+                QT_OK=1
+                break
+            fi
+            echo "==> Qt download from $MIRROR failed" >&2
+        done
+        if [ -z "$QT_OK" ]; then
+            echo "Could not download Qt $QT_VERSION from any mirror." >&2
+            echo "Set QT_MIRROR=<url> to use another mirror (see https://download.qt.io/static/mirrorlist/)," >&2
+            echo "or install Qt with the Qt online installer and pass --qt ~/Qt/$QT_VERSION/macos." >&2
+            exit 1
+        fi
     fi
 fi
 QT="$(cd "$QT" && pwd)"

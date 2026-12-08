@@ -30,6 +30,7 @@ private:
     QLineEdit* m_keysFolder;
     QComboBox* m_language;
     QSpinBox* m_copyThreads;
+    QLineEdit* m_editor;
     QSpinBox* m_panelFontSize;
     ColorButton* m_panelText;
     ColorButton* m_panelBackground;

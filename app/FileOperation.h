@@ -59,7 +59,9 @@ public:
     void setInBackground(bool background) { m_inBackground = background; }
 
     // Starts the operation; after Failed or Cancelled, runs it again.
-    void start();
+    // paused starts it in the Paused state: nothing is done, not even
+    // counting the files, until resume() is called.
+    void start(bool paused = false);
     void pause();
     void resume();
     void cancel();

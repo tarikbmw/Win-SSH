@@ -95,6 +95,17 @@ void AppSettings::setCopyThreads(int threads)
     store(settings, "transfers/threads", std::clamp(threads, 1, kMaxCopyThreads), 2);
 }
 
+QString AppSettings::editor()
+{
+    return openSettings().value("edit/editor").toString().trimmed();
+}
+
+void AppSettings::setEditor(const QString& command)
+{
+    QSettings settings = openSettings();
+    store(settings, "edit/editor", command.trimmed(), QString());
+}
+
 AppSettings::Appearance AppSettings::defaultAppearance()
 {
     const QPalette palette = QApplication::palette();

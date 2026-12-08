@@ -26,6 +26,7 @@ add_library(winssh_core STATIC
     src/ssh/SshSession.cpp
     src/ssh/SshShell.cpp
     src/transfer/Operation.cpp
+    src/transfer/Patch.cpp
     src/vfs/LocalFileSystem.cpp
     src/vfs/SftpFileSystem.cpp
 )

@@ -1,5 +1,19 @@
 find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets Concurrent)
 
+# Xcode 26 no longer has the AGL framework, but Qt before 6.9.2 still links
+# it: when Qt cannot find AGL it falls back to the literal "-framework AGL",
+# and the link fails with "ld: framework 'AGL' not found". Nothing uses AGL,
+# so drop that fallback. With an older Xcode Qt links AGL by its full path
+# and this changes nothing.
+if(APPLE AND TARGET WrapOpenGL::WrapOpenGL)
+    get_target_property(WINSSH_GL_LIBS WrapOpenGL::WrapOpenGL INTERFACE_LINK_LIBRARIES)
+    if(WINSSH_GL_LIBS)
+        list(REMOVE_ITEM WINSSH_GL_LIBS "-framework AGL")
+        set_target_properties(WrapOpenGL::WrapOpenGL PROPERTIES
+            INTERFACE_LINK_LIBRARIES "${WINSSH_GL_LIBS}")
+    endif()
+endif()
+
 qt_standard_project_setup()
 
 # libvterm does the terminal emulation. Its release archive has no CMake
@@ -45,6 +59,8 @@ qt_add_executable(winssh WIN32 MACOSX_BUNDLE
     ProfileStore.h
     RemoteConnection.cpp
     RemoteConnection.h
+    RemoteEditor.cpp
+    RemoteEditor.h
     SettingsDialog.cpp
     SettingsDialog.h
     TerminalWidget.cpp

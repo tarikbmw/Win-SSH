@@ -39,6 +39,18 @@ public:
     virtual void close() = 0;
 };
 
+// Changes an existing file in place: writes at any offset and shortens it.
+// Bytes not written keep their content.
+class IFilePatcher {
+public:
+    virtual ~IFilePatcher() = default;
+    virtual void write(std::uint64_t offset, const char* data, std::size_t size) = 0;
+    // Cuts the file to size bytes (applied by close() at the latest).
+    virtual void truncate(std::uint64_t size) = 0;
+    // Flushes and closes; reports errors that the destructor would have to swallow.
+    virtual void close() = 0;
+};
+
 // Common interface for local and remote (SFTP) file systems.
 // All paths and names are UTF-8 and use '/' as separator.
 // Operations throw FileSystemError on failure.
@@ -56,6 +68,8 @@ public:
     virtual std::unique_ptr<IFileReader> openRead(const std::string& path) = 0;
     // Creates the file, or truncates an existing one.
     virtual std::unique_ptr<IFileWriter> openWrite(const std::string& path) = 0;
+    // Opens an existing file for changes in place; it is neither created nor truncated.
+    virtual std::unique_ptr<IFilePatcher> openPatch(const std::string& path) = 0;
 };
 
 } // namespace winssh::vfs

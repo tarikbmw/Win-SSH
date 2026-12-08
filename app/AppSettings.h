@@ -26,6 +26,11 @@ constexpr int kMaxCopyThreads = 8;
 int copyThreads();
 void setCopyThreads(int threads);
 
+// Command line of the program that Edit opens files with; the file is added
+// as its last argument. Empty (the default): the system's text editor.
+QString editor();
+void setEditor(const QString& command);
+
 // Font size (in points) and colours of the file panels and of the terminal.
 struct Appearance {
     int panelFontSize = 10;

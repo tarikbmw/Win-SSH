@@ -69,8 +69,11 @@ QString OperationText::status(const FileOperation& op)
         return text;
     }
     case FileOperation::State::Paused:
-        return op.isCancelling() ? Language::text("ops.state.cancelling")
-                                 : Language::text("ops.state.paused").arg(percent);
+        if (op.isCancelling())
+            return Language::text("ops.state.cancelling");
+        if (p.scanning && p.itemsTotal == 0)
+            return Language::text("ops.state.queued"); // not started yet
+        return Language::text("ops.state.paused").arg(percent);
     case FileOperation::State::Finished:
         if (op.kind() == FileOperation::Kind::Copy)
             return Language::text("ops.state.copied").arg(p.itemsTotal).arg(size(p.bytesTotal));

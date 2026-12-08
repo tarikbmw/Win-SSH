@@ -13,6 +13,7 @@
 class FileOperation;
 class FilePanel;
 class OperationsPanel;
+class RemoteEditor;
 class QAction;
 class QSplitter;
 class RemoteConnection;
@@ -44,16 +45,21 @@ private:
     void manageProfiles();
     void connectToProfile(const Profile& profile);
     void disconnectFromServer(const QString& consoleMessage);
-    void copyToOtherPanel(FilePanel* source);
+    // queued adds the copy to the history paused, to be continued from there.
+    void copyToOtherPanel(FilePanel* source, bool queued = false);
     void copyIntoPanel(std::shared_ptr<winssh::vfs::IFileSystem> sourceFs, const QString& sourceFolder,
                        const std::vector<winssh::vfs::FileEntry>& entries, FilePanel* target,
-                       std::function<void()> next = {});
+                       std::function<void()> next = {}, bool queued = false);
+    // Types the path into the server's shell, without pressing Enter.
+    void typePathInConsole(const QString& path, bool changeDirectory);
     void copyDroppedFiles(FilePanel* target, const QStringList& localPaths);
     void deleteSelected(FilePanel* panel);
     void createFolder(FilePanel* panel);
     // Adds the operation to the history, starts it and shows its progress.
     // onRunFinished runs each time a run of it ends, before the result is reported.
-    void startOperation(FileOperation* operation, std::function<void(FileOperation*)> onRunFinished);
+    // queued starts it paused, in the background, without a progress dialog.
+    void startOperation(FileOperation* operation, std::function<void(FileOperation*)> onRunFinished,
+                        bool queued = false);
     void showOperationDialog(FileOperation* operation, int delayMs);
     void reportOutcome(FileOperation* operation);
     // The file system for a copy; a server's one can open extra connections.
@@ -68,8 +74,13 @@ private:
     void runCopy(std::shared_ptr<winssh::vfs::IFileSystem> sourceFs, const QString& fromFolder,
                  const std::vector<winssh::vfs::FileEntry>& entries,
                  std::shared_ptr<winssh::vfs::IFileSystem> targetFs, const QString& toFolder,
-                 std::function<void(bool)> onRunEnded);
+                 std::function<void(bool)> onRunEnded, bool queued = false);
     void viewFile(FilePanel* panel);
+    // Opens the current file in an editor; a server's file is downloaded
+    // first, and its changes are uploaded each time it is saved.
+    void editFile(FilePanel* panel);
+    // A new empty folder for one downloaded file to view or edit; empty on failure.
+    QString newTemporaryFolder();
     void updateCopyActionTexts();
 
     std::shared_ptr<winssh::vfs::IFileSystem> m_localFileSystem;
@@ -77,6 +88,7 @@ private:
     FilePanel* m_right;
     TerminalWidget* m_console;
     OperationsPanel* m_history;
+    RemoteEditor* m_editor;
     QSplitter* m_panelSplitter;
     QSplitter* m_bottomSplitter; // console and operations history
     QSplitter* m_mainSplitter;
