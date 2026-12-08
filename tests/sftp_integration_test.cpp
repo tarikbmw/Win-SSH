@@ -5,6 +5,7 @@
 #include "winssh/ssh/SshSession.h"
 #include "winssh/ssh/SshShell.h"
 #include "winssh/transfer/Operation.h"
+#include "winssh/transfer/Patch.h"
 #include "winssh/vfs/LocalFileSystem.h"
 #include "winssh/vfs/SftpFileSystem.h"
 
@@ -144,6 +145,26 @@ TEST_CASE("SFTP: file operations and transfers", "[integration]")
     REQUIRE(download.run(remoteEnd, localEnd, 2, control, noListener) == transfer::Outcome::Finished);
     CHECK(readAll(server.work / "down" / "renamed.txt") == "hello");
     CHECK(readAll(server.work / "down" / "folder" / "big.bin") == big);
+
+    // Upload the changes of an edited file: in place, then longer, then shorter.
+    const std::string remoteFile = base + "/renamed.txt";
+    const std::string baseCopy = (server.work / "base.txt").string();
+    const std::string edited = (server.work / "edited.txt").string();
+    const auto patchTo = [&](const std::string& content) {
+        std::ofstream(edited, std::ios::binary | std::ios::trunc) << content;
+        const transfer::PatchStats stats = transfer::patchFile(local, baseCopy, edited, remote, remoteFile);
+        fs::copy_file(edited, baseCopy, fs::copy_options::overwrite_existing);
+        fs::remove(server.work / "check.txt");
+        transfer::CopyOperation check(base, {remote.stat(remoteFile)}, server.work.string());
+        REQUIRE(check.run(remoteEnd, localEnd, 1, control, noListener) == transfer::Outcome::Finished);
+        CHECK(readAll(server.work / "renamed.txt") == content);
+        fs::remove(server.work / "renamed.txt");
+        return stats.bytesWritten;
+    };
+    std::ofstream(baseCopy, std::ios::binary) << "hello";
+    CHECK(patchTo("jello") == 1);
+    CHECK(patchTo("jello, world") == 7);
+    CHECK(patchTo("jel") == 0);
 
     // Remove.
     CHECK_THROWS_AS(remote.remove(base, false), vfs::FileSystemError); // not empty

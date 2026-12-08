@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <optional>
 
 namespace fs = std::filesystem;
 
@@ -114,6 +115,45 @@ private:
     std::ofstream m_stream;
 };
 
+class LocalPatcher final : public IFilePatcher {
+public:
+    explicit LocalPatcher(const std::string& path)
+        : m_path(path)
+    {
+        if (!fs::is_regular_file(toPath(path)))
+            throw FileSystemError("No such file: " + path);
+        m_stream.open(toPath(path), std::ios::binary | std::ios::in | std::ios::out); // keeps the content
+        if (!m_stream)
+            throw FileSystemError("Cannot open file for writing: " + path);
+    }
+
+    void write(std::uint64_t offset, const char* data, std::size_t size) override
+    {
+        m_stream.seekp(static_cast<std::streamoff>(offset));
+        m_stream.write(data, static_cast<std::streamsize>(size));
+        if (!m_stream)
+            throw FileSystemError("Write error: " + m_path);
+    }
+
+    void truncate(std::uint64_t size) override { m_truncateTo = size; }
+
+    void close() override
+    {
+        if (!m_stream.is_open())
+            return;
+        m_stream.close(); // first: an open file cannot be resized on every system
+        if (m_stream.fail())
+            throw FileSystemError("Write error: " + m_path);
+        if (m_truncateTo)
+            guarded([&] { fs::resize_file(toPath(m_path), *m_truncateTo); });
+    }
+
+private:
+    std::string m_path;
+    std::fstream m_stream;
+    std::optional<std::uint64_t> m_truncateTo;
+};
+
 } // namespace
 
 std::vector<FileEntry> LocalFileSystem::list(const std::string& path)
@@ -167,6 +207,11 @@ std::unique_ptr<IFileReader> LocalFileSystem::openRead(const std::string& path)
 std::unique_ptr<IFileWriter> LocalFileSystem::openWrite(const std::string& path)
 {
     return std::make_unique<LocalWriter>(path);
+}
+
+std::unique_ptr<IFilePatcher> LocalFileSystem::openPatch(const std::string& path)
+{
+    return std::make_unique<LocalPatcher>(path);
 }
 
 } // namespace winssh::vfs

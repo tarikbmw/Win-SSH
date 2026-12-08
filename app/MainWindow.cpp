@@ -9,6 +9,7 @@
 #include "ProfileManagerDialog.h"
 #include "ProfileStore.h"
 #include "RemoteConnection.h"
+#include "RemoteEditor.h"
 #include "SettingsDialog.h"
 #include "TerminalWidget.h"
 #include "winssh/transfer/Operation.h"
@@ -67,6 +68,22 @@ bool keyNeedsPassphrase(const QString& path)
     return !head.mid(15 + 4).startsWith("none");
 }
 
+// The path as one word for a POSIX shell: in single quotes when it holds
+// anything but plain characters.
+QString shellQuoted(const QString& path)
+{
+    static const QString plain = QStringLiteral(
+        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/._-+,:@%=");
+    bool isPlain = !path.isEmpty();
+    for (const QChar c : path)
+        isPlain = isPlain && plain.contains(c);
+    if (isPlain)
+        return path;
+    QString quoted = path;
+    quoted.replace('\'', QStringLiteral("'\\''"));
+    return '\'' + quoted + '\'';
+}
+
 } // namespace
 
 MainWindow::MainWindow(QWidget* parent)
@@ -76,6 +93,7 @@ MainWindow::MainWindow(QWidget* parent)
     , m_right(new FilePanel)
     , m_console(new TerminalWidget)
     , m_history(new OperationsPanel)
+    , m_editor(new RemoteEditor(this))
     , m_panelSplitter(new QSplitter(Qt::Horizontal))
     , m_bottomSplitter(new QSplitter(Qt::Horizontal))
     , m_mainSplitter(new QSplitter(Qt::Vertical))
@@ -108,7 +126,10 @@ MainWindow::MainWindow(QWidget* parent)
         connect(panel, &FilePanel::errorOccurred, this,
                 [this](const QString& message) { statusBar()->showMessage(message, 8000); });
         connect(panel, &FilePanel::copyRequested, this, [this, panel] { copyToOtherPanel(panel); });
+        connect(panel, &FilePanel::queueRequested, this, [this, panel] { copyToOtherPanel(panel, true); });
+        connect(panel, &FilePanel::pathToConsoleRequested, this, &MainWindow::typePathInConsole);
         connect(panel, &FilePanel::viewRequested, this, [this, panel] { viewFile(panel); });
+        connect(panel, &FilePanel::editRequested, this, [this, panel] { editFile(panel); });
         connect(panel, &FilePanel::deleteRequested, this, [this, panel] { deleteSelected(panel); });
         connect(panel, &FilePanel::newFolderRequested, this, [this, panel] { createFolder(panel); });
         connect(panel, &FilePanel::panelDropped, this, [this, panel] { copyToOtherPanel(otherPanel(panel)); });
@@ -117,6 +138,13 @@ MainWindow::MainWindow(QWidget* parent)
         panel->setFileSystem(m_localFileSystem, panel == m_left ? m_leftLocalPath : m_rightLocalPath, true,
                              Language::text("panel.local"));
     }
+
+    connect(m_editor, &RemoteEditor::message, this, [this](const QString& text, int timeoutMs) {
+        if (text.isEmpty())
+            statusBar()->clearMessage();
+        else
+            statusBar()->showMessage(text, timeoutMs);
+    });
 
     m_console->showMessage(Language::text("console.welcome"));
     // Keys and mouse actions in the terminal go to the remote shell.
@@ -140,6 +168,15 @@ MainWindow::MainWindow(QWidget* parent)
 
 void MainWindow::closeEvent(QCloseEvent* event)
 {
+    const QStringList uploading = m_editor->uploading();
+    if (!uploading.isEmpty()) {
+        const auto answer = QMessageBox::question(this, appTitle(),
+                                                  Language::text("edit.confirmExit").arg(uploading.join('\n')));
+        if (answer != QMessageBox::Yes) {
+            event->ignore();
+            return;
+        }
+    }
     if (m_history->hasActive()) {
         const auto answer = QMessageBox::question(this, appTitle(), Language::text("ops.confirmExit"));
         if (answer != QMessageBox::Yes) {
@@ -383,6 +420,7 @@ void MainWindow::disconnectFromServer(const QString& consoleMessage)
     m_connection.clear();
     m_disconnectAction->setEnabled(false);
 
+    const QStringList edited = m_editor->stopAll(); // their changes can no longer be uploaded
     if (wasConnected) {
         m_right->setFileSystem(m_localFileSystem, m_rightLocalPath, true, Language::text("panel.local"));
         updateCopyActionTexts();
@@ -390,30 +428,48 @@ void MainWindow::disconnectFromServer(const QString& consoleMessage)
         m_console->showMessage(consoleMessage);
     }
     setWindowTitle(appTitle());
-    statusBar()->showMessage(Language::text("status.notConnected"));
+    if (edited.isEmpty())
+        statusBar()->showMessage(Language::text("status.notConnected"));
+    else
+        statusBar()->showMessage(Language::text("edit.stopped").arg(edited.size()));
 }
 
 void MainWindow::updateCopyActionTexts()
 {
     for (FilePanel* panel : {m_left, m_right}) {
         const FilePanel* other = panel == m_left ? m_right : m_left;
-        if (panel->isLocal() && !other->isLocal())
+        if (panel->isLocal() && !other->isLocal()) {
             panel->setCopyActionText(Language::text("panel.upload"));
-        else if (!panel->isLocal() && other->isLocal())
+            panel->setQueueActionText(Language::text("panel.queueUpload"));
+        } else if (!panel->isLocal() && other->isLocal()) {
             panel->setCopyActionText(Language::text("panel.download"));
-        else
+            panel->setQueueActionText(Language::text("panel.queueDownload"));
+        } else {
             panel->setCopyActionText(Language::text("panel.copyToOther"));
+            panel->setQueueActionText(Language::text("panel.queueCopy"));
+        }
     }
 }
 
-void MainWindow::copyToOtherPanel(FilePanel* source)
+void MainWindow::copyToOtherPanel(FilePanel* source, bool queued)
 {
     const std::vector<vfs::FileEntry> entries = source->selectedEntries();
     if (entries.empty()) {
         statusBar()->showMessage(Language::text("status.selectFirst"), 5000);
         return;
     }
-    copyIntoPanel(source->fileSystem(), source->currentPath(), entries, otherPanel(source));
+    copyIntoPanel(source->fileSystem(), source->currentPath(), entries, otherPanel(source), {}, queued);
+}
+
+void MainWindow::typePathInConsole(const QString& path, bool changeDirectory)
+{
+    if (!m_isConnected || path.isEmpty())
+        return;
+    // A plain path is followed by a space, ready for the next word.
+    const QString text = changeDirectory ? QStringLiteral("cd ") + shellQuoted(path) : shellQuoted(path) + ' ';
+    m_connection->sendToShell(text.toUtf8());
+    m_showConsoleAction->setChecked(true);
+    m_console->setFocus();
 }
 
 // Files and folders dragged in from another program. They may come from
@@ -449,7 +505,7 @@ void MainWindow::copyDroppedFiles(FilePanel* target, const QStringList& localPat
 // also when this copy was declined or failed.
 void MainWindow::copyIntoPanel(std::shared_ptr<vfs::IFileSystem> sourceFs, const QString& sourceFolder,
                                const std::vector<vfs::FileEntry>& entries, FilePanel* target,
-                               std::function<void()> next)
+                               std::function<void()> next, bool queued)
 {
     const auto proceed = [&next] {
         if (next)
@@ -486,7 +542,8 @@ void MainWindow::copyIntoPanel(std::shared_ptr<vfs::IFileSystem> sourceFs, const
                     target->refresh(); // also after a failure: some items may have arrived
                 if (*pending)
                     std::exchange(*pending, nullptr)();
-            });
+            },
+            queued);
 }
 
 void MainWindow::runTask(const QString& busyText, std::function<void()> work,
@@ -592,7 +649,7 @@ void MainWindow::createFolder(FilePanel* panel)
 // onRunEnded may be called more than once.
 void MainWindow::runCopy(std::shared_ptr<vfs::IFileSystem> sourceFs, const QString& fromFolder,
                          const std::vector<vfs::FileEntry>& entries, std::shared_ptr<vfs::IFileSystem> targetFs,
-                         const QString& toFolder, std::function<void(bool)> onRunEnded)
+                         const QString& toFolder, std::function<void(bool)> onRunEnded, bool queued)
 {
     const QString title = Language::text("ops.copyTitle")
                               .arg(itemsText(entries), locationText(sourceFs, fromFolder), locationText(targetFs, toFolder));
@@ -601,10 +658,10 @@ void MainWindow::runCopy(std::shared_ptr<vfs::IFileSystem> sourceFs, const QStri
     startOperation(op, [onRunEnded](FileOperation* finished) {
         if (onRunEnded)
             onRunEnded(finished->state() == FileOperation::State::Finished);
-    });
+    }, queued);
 }
 
-void MainWindow::startOperation(FileOperation* op, std::function<void(FileOperation*)> onRunFinished)
+void MainWindow::startOperation(FileOperation* op, std::function<void(FileOperation*)> onRunFinished, bool queued)
 {
     m_history->add(op);
     connect(op, &FileOperation::runFinished, this, [this, op, onRunFinished] {
@@ -612,6 +669,14 @@ void MainWindow::startOperation(FileOperation* op, std::function<void(FileOperat
             onRunFinished(op);
         reportOutcome(op);
     });
+    if (queued) {
+        // Waits in the history, where it is continued; reported there too.
+        op->setInBackground(true);
+        op->start(true);
+        m_showHistoryAction->setChecked(true);
+        statusBar()->showMessage(Language::text("status.queued").arg(op->title()), 5000);
+        return;
+    }
     op->start();
     showOperationDialog(op, 300); // short operations finish before it appears
 }
@@ -706,15 +771,66 @@ void MainWindow::viewFile(FilePanel* panel)
         return;
     }
 
-    // A fresh subfolder per file, so equal names from different folders do not collide.
-    const QString folder = m_viewFolder.filePath(QString::number(++m_viewCounter));
-    if (!m_viewFolder.isValid() || !QDir().mkpath(folder)) {
-        QMessageBox::warning(this, appTitle(), Language::text("view.noTempFolder").arg(QDir::toNativeSeparators(QDir::tempPath())));
+    const QString folder = newTemporaryFolder();
+    if (folder.isEmpty())
         return;
-    }
     runCopy(panel->fileSystem(), panel->currentPath(), {*entry}, m_localFileSystem, folder,
             [open, path = folder + '/' + name](bool succeeded) {
                 if (succeeded)
                     open(path);
+            });
+}
+
+// A fresh folder per file, so equal names from different folders do not collide.
+QString MainWindow::newTemporaryFolder()
+{
+    const QString folder = m_viewFolder.filePath(QString::number(++m_viewCounter));
+    if (!m_viewFolder.isValid() || !QDir().mkpath(folder)) {
+        QMessageBox::warning(this, appTitle(), Language::text("view.noTempFolder").arg(QDir::toNativeSeparators(QDir::tempPath())));
+        return {};
+    }
+    return folder;
+}
+
+void MainWindow::editFile(FilePanel* panel)
+{
+    const std::optional<vfs::FileEntry> entry = panel->currentEntry();
+    if (!entry || entry->isDirectory)
+        return;
+    const QString name = QString::fromStdString(entry->name);
+    const QString fromFolder = panel->currentPath();
+    const QString path = QDir::cleanPath(fromFolder + '/' + name);
+
+    if (panel->isLocal()) {
+        RemoteEditor::openInEditor(this, path); // saved where it is: nothing to upload
+        return;
+    }
+
+    const std::shared_ptr<vfs::IFileSystem> fileSystem = panel->fileSystem();
+    if (m_editor->reopen(fileSystem, path))
+        return;
+    const QString folder = newTemporaryFolder();
+    if (folder.isEmpty())
+        return;
+
+    // The server file's state is read before the download: if it changes in
+    // between, the first upload finds the difference and asks, rather than
+    // applying the changes to content they were not made to.
+    auto remoteState = std::make_shared<vfs::FileEntry>();
+    runTask(Language::text("edit.opening"),
+            [fileSystem, remotePath = path.toStdString(), remoteState] { *remoteState = fileSystem->stat(remotePath); },
+            [this, fileSystem, fromFolder, entry = *entry, folder, path, remoteState](const QString& error) {
+                if (!error.isEmpty()) {
+                    QMessageBox::warning(this, appTitle(), Language::text("edit.openFailed").arg(error));
+                    return;
+                }
+                const QString label = locationText(fileSystem, path);
+                runCopy(fileSystem, fromFolder, {entry}, m_localFileSystem, folder,
+                        [this, fileSystem, path, localPath = folder + '/' + QString::fromStdString(entry.name),
+                         remoteState, label](bool succeeded) {
+                            const bool stillConnected = m_isConnected && m_connection->fileSystem() == fileSystem;
+                            if (succeeded && stillConnected)
+                                m_editor->start(fileSystem, path, localPath, *remoteState, label);
+                        });
             });
 }

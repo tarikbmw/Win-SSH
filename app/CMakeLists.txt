@@ -59,6 +59,8 @@ qt_add_executable(winssh WIN32 MACOSX_BUNDLE
     ProfileStore.h
     RemoteConnection.cpp
     RemoteConnection.h
+    RemoteEditor.cpp
+    RemoteEditor.h
     SettingsDialog.cpp
     SettingsDialog.h
     TerminalWidget.cpp

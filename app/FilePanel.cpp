@@ -82,6 +82,7 @@ QStringList localPathsOf(const QMimeData* data)
 FilePanel::FilePanel(QWidget* parent)
     : QWidget(parent)
     , m_copyActionText(Language::text("panel.copyToOther"))
+    , m_queueActionText(Language::text("panel.queueCopy"))
     , m_label(new QLabel)
     , m_pathEdit(new QLineEdit)
     , m_view(new PanelView)
@@ -137,6 +138,7 @@ FilePanel::FilePanel(QWidget* parent)
         connect(shortcut, &QShortcut::activated, this, signal);
     };
     addKey(Qt::Key_F3, &FilePanel::viewRequested);
+    addKey(Qt::Key_F4, &FilePanel::editRequested);
     addKey(Qt::Key_F7, &FilePanel::newFolderRequested);
     addKey(Qt::Key_F8, &FilePanel::deleteRequested);
     addKey(Qt::Key_Delete, &FilePanel::deleteRequested);
@@ -314,9 +316,13 @@ void FilePanel::showContextMenu(const QPoint& position)
     const std::optional<FileEntry> current = currentEntry();
     QAction* view = menu.addAction(Language::text("panel.view") + QStringLiteral("\tF3"), this, &FilePanel::viewRequested);
     view->setEnabled(current && !current->isDirectory);
+    QAction* edit = menu.addAction(Language::text("panel.edit") + QStringLiteral("\tF4"), this, &FilePanel::editRequested);
+    edit->setEnabled(current && !current->isDirectory);
     const bool hasSelection = !selectedEntries().empty();
     QAction* copy = menu.addAction(m_copyActionText + QStringLiteral("\tF5"), this, &FilePanel::copyRequested);
     copy->setEnabled(hasSelection);
+    QAction* queue = menu.addAction(m_queueActionText, this, &FilePanel::queueRequested);
+    queue->setEnabled(hasSelection);
     menu.addSeparator();
     menu.addAction(Language::text("panel.newFolder") + QStringLiteral("\tF7"), this, &FilePanel::newFolderRequested);
     QAction* remove = menu.addAction(Language::text("panel.delete") + QStringLiteral("\tF8"), this,
@@ -324,5 +330,18 @@ void FilePanel::showContextMenu(const QPoint& position)
     remove->setEnabled(hasSelection);
     menu.addSeparator();
     menu.addAction(Language::text("panel.refresh") + QStringLiteral("\tCtrl+R"), this, &FilePanel::refresh);
+    menu.addSeparator();
+
+    // The console is the server's shell, so only server paths mean anything there.
+    const bool canUseConsole = !m_isLocal && !m_path.isEmpty();
+    const QString itemPath = current ? QDir::cleanPath(m_path + '/' + QString::fromStdString(current->name)) : QString();
+    QAction* path = menu.addAction(Language::text("panel.pathToConsole"), this,
+                                   [this, itemPath] { emit pathToConsoleRequested(itemPath, false); });
+    path->setEnabled(canUseConsole && current);
+    // A folder's own path; for a file, or the ".." row, the folder shown.
+    const QString folder = current && current->isDirectory ? itemPath : m_path;
+    QAction* folderPath = menu.addAction(Language::text("panel.folderToConsole"), this,
+                                         [this, folder] { emit pathToConsoleRequested(folder, true); });
+    folderPath->setEnabled(canUseConsole);
     menu.exec(m_view->viewport()->mapToGlobal(position));
 }

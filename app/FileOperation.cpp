@@ -58,7 +58,7 @@ FileOperation::~FileOperation()
     }
 }
 
-void FileOperation::start()
+void FileOperation::start(bool paused)
 {
     if (isActive())
         return;
@@ -67,6 +67,8 @@ void FileOperation::start()
         m_startedAt = QDateTime::currentDateTime();
     }
     m_control->reset();
+    if (paused)
+        m_control->pause(); // before the workers start, so they wait at once
     m_error.clear();
     m_progress = transfer::Progress{};
     m_progress.scanning = true; // until the workers say otherwise
@@ -104,7 +106,7 @@ void FileOperation::start()
         }));
     }
     m_timer.start();
-    setState(State::Running);
+    setState(paused ? State::Paused : State::Running);
 }
 
 void FileOperation::pause()

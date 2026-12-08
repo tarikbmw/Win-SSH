@@ -147,6 +147,48 @@ public:
     }
 };
 
+class SftpPatcher final : public IFilePatcher, private SftpFile {
+public:
+    SftpPatcher(std::shared_ptr<Connection> connection, const std::string& path)
+        : SftpFile(std::move(connection), path, LIBSSH2_FXF_WRITE, 0, "Cannot open") // no CREAT, no TRUNC
+    {
+    }
+
+    void write(std::uint64_t offset, const char* data, std::size_t size) override
+    {
+        const Lock lock(m_connection->mutex);
+        libssh2_sftp_seek64(m_handle, offset);
+        while (size > 0) {
+            const ssize_t count = libssh2_sftp_write(m_handle, data, size);
+            if (count < 0)
+                m_connection->fail("Cannot write", m_path);
+            data += count;
+            size -= static_cast<std::size_t>(count);
+        }
+    }
+
+    void truncate(std::uint64_t size) override
+    {
+        const Lock lock(m_connection->mutex);
+        LIBSSH2_SFTP_ATTRIBUTES attributes{};
+        attributes.flags = LIBSSH2_SFTP_ATTR_SIZE;
+        attributes.filesize = size;
+        if (libssh2_sftp_fsetstat(m_handle, &attributes) != 0)
+            m_connection->fail("Cannot shorten", m_path);
+    }
+
+    void close() override
+    {
+        if (!m_handle)
+            return;
+        const Lock lock(m_connection->mutex);
+        const int result = libssh2_sftp_close(m_handle);
+        m_handle = nullptr;
+        if (result != 0)
+            m_connection->fail("Cannot write", m_path);
+    }
+};
+
 class SftpWriter final : public IFileWriter, private SftpFile {
 public:
     SftpWriter(std::shared_ptr<Connection> connection, const std::string& path)
@@ -304,6 +346,11 @@ std::unique_ptr<IFileReader> SftpFileSystem::openRead(const std::string& path)
 std::unique_ptr<IFileWriter> SftpFileSystem::openWrite(const std::string& path)
 {
     return std::make_unique<SftpWriter>(m_connection, path);
+}
+
+std::unique_ptr<IFilePatcher> SftpFileSystem::openPatch(const std::string& path)
+{
+    return std::make_unique<SftpPatcher>(m_connection, path);
 }
 
 } // namespace winssh::vfs

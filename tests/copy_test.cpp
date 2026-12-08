@@ -63,6 +63,7 @@ public:
     void rename(const std::string& from, const std::string& to) override { m_local.rename(from, to); }
     void remove(const std::string& path, bool recursive) override { m_local.remove(path, recursive); }
     std::unique_ptr<vfs::IFileWriter> openWrite(const std::string& path) override { return m_local.openWrite(path); }
+    std::unique_ptr<vfs::IFilePatcher> openPatch(const std::string& path) override { return m_local.openPatch(path); }
     std::unique_ptr<vfs::IFileReader> openRead(const std::string& path) override
     {
         if (broken && path.ends_with("/" + m_brokenName))

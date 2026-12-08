@@ -49,13 +49,20 @@ public:
 
     // Text of the "copy to the other panel" command, e.g. "Upload".
     void setCopyActionText(const QString& text) { m_copyActionText = text; }
+    // Text of the "add to the queue, paused" command, e.g. "Add to Download Queue".
+    void setQueueActionText(const QString& text) { m_queueActionText = text; }
 
 signals:
     void errorOccurred(const QString& message);
     // The user asked to copy the selection to the other panel (F5).
     void copyRequested();
+    // The user asked to queue a copy of the selection to the other panel,
+    // paused until continued in the operations history.
+    void queueRequested();
     // The user asked to view the current file (F3).
     void viewRequested();
+    // The user asked to edit the current file (F4).
+    void editRequested();
     // The user asked to delete the selection (F8 or Delete).
     void deleteRequested();
     // The user asked for a new folder here (F7).
@@ -64,6 +71,9 @@ signals:
     void panelDropped();
     // Files or folders were dragged here from another program.
     void filesDropped(const QStringList& localPaths);
+    // The user asked to type a path into the console; with changeDirectory,
+    // as a "cd" command.
+    void pathToConsoleRequested(const QString& path, bool changeDirectory);
 
 private:
     void openIndex(const QModelIndex& index);
@@ -80,6 +90,7 @@ private:
     QString m_path;
     quint64 m_request = 0; // identifies the newest listing request
     QString m_copyActionText;
+    QString m_queueActionText;
     QLabel* m_label;
     QLineEdit* m_pathEdit;
     QTreeView* m_view;

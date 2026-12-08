@@ -55,6 +55,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     , m_keysFolder(new QLineEdit(QDir::toNativeSeparators(AppSettings::keysFolder())))
     , m_language(new QComboBox)
     , m_copyThreads(new QSpinBox)
+    , m_editor(new QLineEdit(AppSettings::editor()))
     , m_panelFontSize(new QSpinBox)
     , m_panelText(new ColorButton)
     , m_panelBackground(new ColorButton)
@@ -95,6 +96,22 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     threadsNote->setWordWrap(true);
     generalForm->addRow(Language::text("settings.copyThreads"), m_copyThreads);
     generalForm->addRow(QString(), threadsNote);
+
+    auto* chooseEditor = new QPushButton(Language::text("settings.browse"));
+    connect(chooseEditor, &QPushButton::clicked, this, [this] {
+        const QString program = QFileDialog::getOpenFileName(this, Language::text("settings.chooseEditor"));
+        if (!program.isEmpty()) // quoted, as it may contain spaces
+            m_editor->setText('"' + QDir::toNativeSeparators(program) + '"');
+    });
+    auto* editorRow = new QHBoxLayout;
+    editorRow->addWidget(m_editor);
+    editorRow->addWidget(chooseEditor);
+    m_editor->setPlaceholderText(Language::text("settings.editorDefault"));
+    auto* editorNote = new QLabel(Language::text("settings.editorNote"));
+    editorNote->setEnabled(false); // shown as secondary text
+    editorNote->setWordWrap(true);
+    generalForm->addRow(Language::text("settings.editor"), editorRow);
+    generalForm->addRow(QString(), editorNote);
 
     const auto appearanceGroup = [](const QString& title, QSpinBox* size, ColorButton* text, ColorButton* background) {
         size->setRange(6, 48);
@@ -178,6 +195,7 @@ void SettingsDialog::accept()
         AppSettings::setKeysFolder(keysFolder);
     AppSettings::setLanguage(m_language->currentData().toString());
     AppSettings::setCopyThreads(m_copyThreads->value());
+    AppSettings::setEditor(m_editor->text());
     AppSettings::setAppearance(chosenAppearance());
     QDialog::accept();
 }

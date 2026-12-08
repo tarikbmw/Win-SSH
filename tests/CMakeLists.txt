@@ -13,6 +13,7 @@ endif()
 add_executable(winssh_tests
     copy_test.cpp
     local_fs_test.cpp
+    patch_test.cpp
     sftp_integration_test.cpp
 )
 target_link_libraries(winssh_tests PRIVATE winssh_core Catch2::Catch2WithMain)
