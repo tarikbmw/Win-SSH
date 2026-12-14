@@ -3,6 +3,6 @@
   "version": "0.1.0",
   "dependencies": [
     "catch2",
-    "libssh2"
+    "openssl"
   ]
 }

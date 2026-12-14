@@ -162,6 +162,15 @@ std::shared_ptr<RemoteEditor::Session> RemoteEditor::sessionFor(const QString& w
     return nullptr;
 }
 
+void RemoteEditor::replaceFileSystem(const std::shared_ptr<vfs::IFileSystem>& previous,
+                                     const std::shared_ptr<vfs::IFileSystem>& replacement)
+{
+    for (const std::shared_ptr<Session>& session : m_sessions) {
+        if (session->fileSystem == previous)
+            session->fileSystem = replacement;
+    }
+}
+
 QStringList RemoteEditor::stopAll()
 {
     QStringList labels;

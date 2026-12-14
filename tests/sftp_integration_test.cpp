@@ -101,7 +101,7 @@ TEST_CASE("SSH: host key and authentication checks", "[integration]")
 TEST_CASE("SFTP: file operations and transfers", "[integration]")
 {
     Server server;
-    vfs::SftpFileSystem remote(server.connect());
+    vfs::SftpFileSystem remote(server.connect(), server.params);
     vfs::LocalFileSystem local;
 
     const std::string home = remote.realPath(".");
@@ -127,7 +127,7 @@ TEST_CASE("SFTP: file operations and transfers", "[integration]")
     const transfer::Listener noListener;
     const transfer::Endpoint localEnd{std::shared_ptr<vfs::IFileSystem>(&local, [](vfs::IFileSystem*) {}), {}};
     const transfer::Endpoint remoteEnd{std::shared_ptr<vfs::IFileSystem>(&remote, [](vfs::IFileSystem*) {}),
-                                       [&server] { return std::make_shared<vfs::SftpFileSystem>(server.connect()); }};
+                                       [&server] { return std::make_shared<vfs::SftpFileSystem>(server.connect(), server.params); }};
     transfer::CopyOperation upload((server.work / "up").string(), local.list((server.work / "up").string()), base);
     REQUIRE(upload.run(localEnd, remoteEnd, 2, control, noListener) == transfer::Outcome::Finished);
 
@@ -170,6 +170,71 @@ TEST_CASE("SFTP: file operations and transfers", "[integration]")
     CHECK_THROWS_AS(remote.remove(base, false), vfs::FileSystemError); // not empty
     remote.remove(base, true);
     CHECK_THROWS_AS(remote.stat(base), vfs::FileSystemError);
+}
+
+TEST_CASE("SFTP: reconnects after the server drops the connection", "[integration]")
+{
+    Server server;
+    auto session = server.connect();
+    ssh::SshSession* dropped = session.get();
+    vfs::SftpFileSystem remote(std::move(session), server.params);
+    const std::string home = remote.realPath(".");
+
+    dropped->disconnect();
+
+    CHECK(remote.realPath(".") == home);
+    CHECK(remote.stat(home).isDirectory);
+}
+
+TEST_CASE("SFTP: sudo runs file operations as root", "[integration]")
+{
+    const char* sudoPassword = std::getenv("WINSSH_TEST_SUDO_PASSWORD");
+    if (!sudoPassword)
+        SKIP("WINSSH_TEST_SUDO_PASSWORD is not set");
+
+    Server server;
+    vfs::SftpOptions options;
+    options.useSudo = true;
+    options.sudoPassword = sudoPassword;
+
+    SECTION("read, write and reconnect use the root SFTP server")
+    {
+        auto session = server.connect();
+        ssh::SshSession* dropped = session.get();
+        vfs::SftpFileSystem remote(std::move(session), server.params, {}, options);
+        CHECK(remote.realPath(".") == "/root");
+
+        const std::string base = "/root/winssh_sudo_test";
+        try {
+            remote.remove(base, true);
+        } catch (const vfs::FileSystemError&) {
+        }
+        remote.makeDirectory(base);
+        auto writer = remote.openWrite(base + "/file.txt");
+        writer->write("root data", 9);
+        writer->close();
+        writer.reset();
+
+        auto reader = remote.openRead(base + "/file.txt");
+        char buffer[32];
+        const std::size_t count = reader->read(buffer, sizeof(buffer));
+        REQUIRE(count == 9);
+        CHECK(std::string(buffer, count) == "root data");
+        reader.reset();
+
+        vfs::SftpFileSystem extra(server.connect(), server.params, {}, options);
+        CHECK(extra.stat(base + "/file.txt").size == 9);
+
+        dropped->disconnect();
+        CHECK(remote.stat(base).isDirectory);
+        remote.remove(base, true);
+    }
+
+    SECTION("a wrong sudo password is rejected")
+    {
+        options.sudoPassword += "-wrong";
+        CHECK_THROWS_AS(vfs::SftpFileSystem(server.connect(), server.params, {}, options), vfs::FileSystemError);
+    }
 }
 
 TEST_CASE("Shell: runs a command and reports the end of the session", "[integration]")

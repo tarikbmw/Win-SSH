@@ -38,6 +38,10 @@ public:
     void start(std::shared_ptr<winssh::vfs::IFileSystem> fileSystem, const QString& remotePath,
                const QString& localPath, const winssh::vfs::FileEntry& remoteState, const QString& label);
 
+    // Moves open editing sessions to a replacement connection to the same server.
+    void replaceFileSystem(const std::shared_ptr<winssh::vfs::IFileSystem>& previous,
+                           const std::shared_ptr<winssh::vfs::IFileSystem>& replacement);
+
     // Stops watching every file, as the connection ends. Returns their labels.
     QStringList stopAll();
     // Labels of the files whose changes are being uploaded now.

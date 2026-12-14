@@ -7,6 +7,7 @@ Status: early development. Working today:
 - Two file panels with navigation, on local folders and on a remote server over SFTP.
 - Profile manager (create, edit, delete, connect), with profiles saved as JSON.
 - Connecting with password, private key file or SSH agent, with host key checking.
+- Optional root file access per profile: the SFTP server runs through `sudo -i`, with a separate sudo password prompt. It can also be enabled after connecting from the remote panel's context menu or with Ctrl+Shift+U, without restarting the terminal. This also applies to parallel transfers, open remote editors and reconnection.
 - A terminal attached to the remote shell. You type directly on the screen, as in any terminal. Full-screen programs such as `mc`, `nano`, `vim` and `htop` work, including function keys, colours and the mouse. It has scrollback, text selection with copy and paste, and it follows the window size. When `sudo`, `su` or similar asks for a password, each typed character is shown as `*`.
 - Upload and download of files and folders between the panels (F5, the right-click menu, or drag and drop). Several files are copied at the same time (2 threads by default, set in the settings form); for a server, each thread after the first opens its own connection. The progress window shows the file each thread is copying, the file count, total size, speed and the estimated time left, with Pause/Continue, Background and Cancel.
 - Operations history next to the console (View > Operations History, Ctrl+Shift+H): every copy and delete, with each file copied or deleted and each failure. An operation can be paused, continued and cancelled there. A failed or cancelled one can be retried: it continues where it stopped, without copying finished files again.
@@ -71,6 +72,7 @@ A profile stores:
 | Authentication method | Password, private key file, or SSH agent |
 | Private key path | Only for key authentication |
 | Start folder | Remote folder opened after connecting |
+| Sudo for files | Runs every SFTP server through `sudo -i`; the sudo password is asked on connection and is never saved |
 | Keepalive interval | Seconds; 0 disables |
 
 Profiles are saved in a JSON file at `%APPDATA%\Bitstore\WinSSH\profiles.json`. The file can be read and backed up by hand. It never contains passwords or key passphrases. Importing hosts from `~/.ssh/config` is planned.

@@ -1,14 +1,14 @@
 include(FetchContent)
 
-# libssh2: taken from the system or vcpkg when available, otherwise built from source
-# (which needs the OpenSSL development files).
+# libssh2 is built from source with a small extension that can start SFTP
+# over an exec channel. The regular subsystem API cannot run it through sudo.
 set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(libssh2
     URL https://github.com/libssh2/libssh2/releases/download/libssh2-1.11.1/libssh2-1.11.1.tar.gz
+    PATCH_COMMAND "${CMAKE_COMMAND}" -DLIBSSH2_SOURCE_DIR=<SOURCE_DIR> -P "${CMAKE_CURRENT_SOURCE_DIR}/../cmake/PatchLibssh2.cmake"
     EXCLUDE_FROM_ALL
-    FIND_PACKAGE_ARGS CONFIG
 )
 FetchContent_MakeAvailable(libssh2)
 

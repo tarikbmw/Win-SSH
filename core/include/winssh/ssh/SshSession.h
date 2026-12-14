@@ -54,6 +54,9 @@ public:
     std::intptr_t socket() const { return m_socket; }
     std::string lastError() const;
 
+    // Sends a disconnect message. The session cannot be used afterwards.
+    void disconnect();
+
     // Used by the keyboard-interactive callback.
     const std::string& password() const { return m_password; }
 

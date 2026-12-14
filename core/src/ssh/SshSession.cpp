@@ -186,7 +186,7 @@ SshSession::~SshSession()
     if (m_session) {
         libssh2_session_set_blocking(m_session, 1);
         libssh2_session_set_timeout(m_session, 2000);
-        libssh2_session_disconnect(m_session, "Closing");
+        disconnect();
         libssh2_session_free(m_session);
     }
     if (m_socket != -1)
@@ -198,6 +198,12 @@ std::string SshSession::lastError() const
     char* message = nullptr;
     libssh2_session_last_error(m_session, &message, nullptr, 0);
     return message ? message : "unknown error";
+}
+
+void SshSession::disconnect()
+{
+    if (m_session)
+        libssh2_session_disconnect(m_session, "Closing");
 }
 
 void SshSession::connect(const ConnectionParams& params, const HostKeyPrompt& hostKeyPrompt)
