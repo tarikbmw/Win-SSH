@@ -55,6 +55,7 @@ private:
     void copyDroppedFiles(FilePanel* target, const QStringList& localPaths);
     void deleteSelected(FilePanel* panel);
     void createFolder(FilePanel* panel);
+    void enableSudo(FilePanel* panel);
     // Adds the operation to the history, starts it and shows its progress.
     // onRunFinished runs each time a run of it ends, before the result is reported.
     // queued starts it paused, in the background, without a progress dialog.

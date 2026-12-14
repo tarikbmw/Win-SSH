@@ -13,6 +13,7 @@ class SshShell;
 namespace winssh::vfs {
 class IFileSystem;
 class SftpFileSystem;
+struct SftpOptions;
 }
 
 // One connection to a server: an SFTP file system for the panel and a shell
@@ -26,9 +27,10 @@ public:
     ~RemoteConnection() override;
 
     // secret is the password or the key passphrase, depending on the profile.
+    // sudoPassword is used only when sudoFiles is enabled in the profile.
     // columns and rows give the size of the terminal that will show the shell.
     // Ends with either connected() or failed().
-    void open(const Profile& profile, const QString& secret, int columns, int rows);
+    void open(const Profile& profile, const QString& secret, const QString& sudoPassword, int columns, int rows);
 
     std::shared_ptr<winssh::vfs::IFileSystem> fileSystem() const;
     // Opens one more SFTP connection to the same server, for an extra copy
@@ -37,6 +39,12 @@ public:
     std::function<std::shared_ptr<winssh::vfs::IFileSystem>()> extraConnectionOpener() const { return m_openExtra; }
     QString startPath() const { return m_startPath; }
     QString label() const { return m_label; }
+    bool sudoFiles() const { return m_sudoFiles; }
+    bool sudoPending() const { return m_sudoPending; }
+
+    // Opens a replacement root SFTP connection in the background. The shell
+    // and the current connection stay active until sudoEnabled() is emitted.
+    void enableSudo(const QString& password);
 
     void sendToShell(const QByteArray& data);
     void resizeShell(int columns, int rows);
@@ -44,6 +52,8 @@ public:
 signals:
     void connected();
     void failed(const QString& message);
+    void sudoEnabled();
+    void sudoFailed(const QString& message);
     // Raw bytes from the shell, for the terminal.
     void shellOutput(const QByteArray& data);
     // The shell ended (the user typed "exit") or the connection was lost.
@@ -57,5 +67,8 @@ private:
     QString m_startPath;
     std::shared_ptr<winssh::vfs::SftpFileSystem> m_fileSystem;
     std::shared_ptr<winssh::ssh::SshShell> m_shell;
+    std::function<std::shared_ptr<winssh::vfs::SftpFileSystem>(const winssh::vfs::SftpOptions&)> m_openSftp;
     std::function<std::shared_ptr<winssh::vfs::IFileSystem>()> m_openExtra;
+    bool m_sudoFiles = false;
+    bool m_sudoPending = false;
 };

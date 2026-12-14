@@ -4,6 +4,7 @@
 
 #include <QDialog>
 
+class QCheckBox;
 class QComboBox;
 class QLineEdit;
 class QPushButton;
@@ -32,4 +33,5 @@ private:
     QLineEdit* m_keyPath;
     QPushButton* m_browse;
     QLineEdit* m_startFolder;
+    QCheckBox* m_sudoFiles;
 };

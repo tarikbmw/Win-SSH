@@ -51,6 +51,7 @@ public:
     void setCopyActionText(const QString& text) { m_copyActionText = text; }
     // Text of the "add to the queue, paused" command, e.g. "Add to Download Queue".
     void setQueueActionText(const QString& text) { m_queueActionText = text; }
+    void setSudoFiles(bool enabled) { m_sudoFiles = enabled; }
 
 signals:
     void errorOccurred(const QString& message);
@@ -74,6 +75,7 @@ signals:
     // The user asked to type a path into the console; with changeDirectory,
     // as a "cd" command.
     void pathToConsoleRequested(const QString& path, bool changeDirectory);
+    void sudoRequested();
 
 private:
     void openIndex(const QModelIndex& index);
@@ -87,6 +89,7 @@ private:
 
     std::shared_ptr<winssh::vfs::IFileSystem> m_fileSystem;
     bool m_isLocal = true;
+    bool m_sudoFiles = false;
     QString m_path;
     quint64 m_request = 0; // identifies the newest listing request
     QString m_copyActionText;

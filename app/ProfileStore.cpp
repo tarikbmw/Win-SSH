@@ -76,6 +76,7 @@ QList<Profile> ProfileStore::load()
         p.auth = authFromString(o.value("auth").toString());
         p.keyPath = o.value("keyPath").toString();
         p.startFolder = o.value("startFolder").toString();
+        p.sudoFiles = o.value("sudoFiles").toBool(false);
         if (!p.id.isEmpty() && !p.host.isEmpty())
             profiles.append(p);
     }
@@ -95,6 +96,7 @@ bool ProfileStore::save(const QList<Profile>& profiles, QString* error)
         o["auth"] = authToString(p.auth);
         o["keyPath"] = p.keyPath;
         o["startFolder"] = p.startFolder;
+        o["sudoFiles"] = p.sudoFiles;
         array.append(o);
     }
     QJsonObject root;

@@ -7,12 +7,21 @@
 
 namespace winssh::vfs {
 
+struct SftpOptions {
+    bool useSudo = false;
+    std::string sudoPassword;
+};
+
 // Remote file system over SFTP, on its own SSH connection.
 // Calls are serialised internally, so it can be used from any thread.
 class SftpFileSystem final : public IFileSystem {
 public:
-    // Takes a connected session and starts the SFTP subsystem. Throws FileSystemError.
-    explicit SftpFileSystem(std::unique_ptr<ssh::SshSession> session);
+    // Takes a connected session and starts the SFTP subsystem. Keeps the
+    // connection alive and reconnects with the same parameters after a drop.
+    // With useSudo, starts the SFTP server through sudo -i instead.
+    // Throws FileSystemError.
+    SftpFileSystem(std::unique_ptr<ssh::SshSession> session, ssh::ConnectionParams params,
+                   ssh::HostKeyPrompt hostKeyPrompt = {}, SftpOptions options = {});
     ~SftpFileSystem() override;
 
     // Resolves a path on the server; "." gives the start (home) folder.

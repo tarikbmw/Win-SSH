@@ -24,6 +24,11 @@ struct OpenResult {
     QString error;
 };
 
+struct SudoResult {
+    std::shared_ptr<vfs::SftpFileSystem> fileSystem;
+    QString error;
+};
+
 // What the terminal widget emulates; the server picks key codes and colours by it.
 const char kTerminalType[] = "xterm-256color";
 
@@ -46,7 +51,8 @@ std::shared_ptr<vfs::IFileSystem> RemoteConnection::fileSystem() const
     return m_fileSystem;
 }
 
-void RemoteConnection::open(const Profile& profile, const QString& secret, int columns, int rows)
+void RemoteConnection::open(const Profile& profile, const QString& secret, const QString& sudoPassword,
+                            int columns, int rows)
 {
     m_label = profile.label();
 
@@ -69,6 +75,9 @@ void RemoteConnection::open(const Profile& profile, const QString& secret, int c
         params.auth = ssh::AuthMethod::Agent;
         break;
     }
+    vfs::SftpOptions options;
+    options.useSudo = profile.sudoFiles;
+    options.sudoPassword = sudoPassword.toStdString();
 
     // Runs on the worker thread; the question itself is shown on our thread.
     const ssh::HostKeyPrompt hostKeyPrompt = [self = QPointer<RemoteConnection>(this)](const ssh::HostKeyInfo& info) {
@@ -84,9 +93,14 @@ void RemoteConnection::open(const Profile& profile, const QString& secret, int c
             Qt::BlockingQueuedConnection);
         return accepted;
     };
+    m_openSftp = [params, hostKeyPrompt](const vfs::SftpOptions& options) {
+        auto session = std::make_unique<ssh::SshSession>();
+        session->connect(params, hostKeyPrompt);
+        return std::make_shared<vfs::SftpFileSystem>(std::move(session), params, hostKeyPrompt, options);
+    };
 
     auto* watcher = new QFutureWatcher<OpenResult>(this);
-    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, params] {
+    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, options] {
         watcher->deleteLater();
         const OpenResult result = watcher->result();
         if (!result.error.isEmpty()) {
@@ -96,12 +110,11 @@ void RemoteConnection::open(const Profile& profile, const QString& secret, int c
         m_fileSystem = result.fileSystem;
         m_shell = result.shell;
         m_startPath = result.startPath;
+        m_sudoFiles = options.useSudo;
         // The server's key is known by now, so the extra connections never
         // ask about it; a different key is refused as always.
-        m_openExtra = [params]() -> std::shared_ptr<vfs::IFileSystem> {
-            auto session = std::make_unique<ssh::SshSession>();
-            session->connect(params, [](const ssh::HostKeyInfo&) { return false; });
-            return std::make_shared<vfs::SftpFileSystem>(std::move(session));
+        m_openExtra = [openSftp = m_openSftp, options]() -> std::shared_ptr<vfs::IFileSystem> {
+            return openSftp(options);
         };
 
         m_shell->start(
@@ -116,12 +129,12 @@ void RemoteConnection::open(const Profile& profile, const QString& secret, int c
     });
 
     const std::string startFolder = profile.startFolder.toStdString();
-    watcher->setFuture(QtConcurrent::run([params, hostKeyPrompt, startFolder, columns, rows] {
+    watcher->setFuture(QtConcurrent::run([params, options, hostKeyPrompt, startFolder, columns, rows] {
         OpenResult result;
         try {
             auto fileSession = std::make_unique<ssh::SshSession>();
             fileSession->connect(params, hostKeyPrompt);
-            result.fileSystem = std::make_shared<vfs::SftpFileSystem>(std::move(fileSession));
+            result.fileSystem = std::make_shared<vfs::SftpFileSystem>(std::move(fileSession), params, hostKeyPrompt, options);
             result.startPath = QString::fromStdString(result.fileSystem->realPath(startFolder.empty() ? "." : startFolder));
 
             auto shellSession = std::make_unique<ssh::SshSession>();
@@ -129,6 +142,46 @@ void RemoteConnection::open(const Profile& profile, const QString& secret, int c
             result.shell = std::make_shared<ssh::SshShell>(std::move(shellSession), kTerminalType, columns, rows);
         } catch (const std::exception& e) {
             result = OpenResult{};
+            result.error = QString::fromUtf8(e.what());
+        }
+        return result;
+    }));
+}
+
+void RemoteConnection::enableSudo(const QString& password)
+{
+    if (m_sudoFiles || m_sudoPending || !m_openSftp)
+        return;
+    m_sudoPending = true;
+
+    vfs::SftpOptions options;
+    options.useSudo = true;
+    options.sudoPassword = password.toStdString();
+    const auto openSftp = m_openSftp;
+
+    auto* watcher = new QFutureWatcher<SudoResult>(this);
+    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, options, openSftp] {
+        watcher->deleteLater();
+        m_sudoPending = false;
+        const SudoResult result = watcher->result();
+        if (!result.error.isEmpty()) {
+            emit sudoFailed(result.error);
+            return;
+        }
+        m_fileSystem = result.fileSystem;
+        m_sudoFiles = true;
+        m_openExtra = [openSftp, options]() -> std::shared_ptr<vfs::IFileSystem> {
+            return openSftp(options);
+        };
+        emit sudoEnabled();
+    });
+    watcher->setFuture(QtConcurrent::run([openSftp, options] {
+        SudoResult result;
+        try {
+            result.fileSystem = openSftp(options);
+            result.fileSystem->realPath(".");
+        } catch (const std::exception& e) {
+            result.fileSystem.reset();
             result.error = QString::fromUtf8(e.what());
         }
         return result;

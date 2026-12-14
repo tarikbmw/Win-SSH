@@ -145,6 +145,12 @@ FilePanel::FilePanel(QWidget* parent)
     auto* reload = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_R), m_view);
     reload->setContext(Qt::WidgetShortcut);
     connect(reload, &QShortcut::activated, this, &FilePanel::refresh);
+    auto* sudoShortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_U), m_view);
+    sudoShortcut->setContext(Qt::WidgetShortcut);
+    connect(sudoShortcut, &QShortcut::activated, this, [this] {
+        if (!m_isLocal && !m_sudoFiles)
+            emit sudoRequested();
+    });
 }
 
 void FilePanel::setFileSystem(std::shared_ptr<winssh::vfs::IFileSystem> fileSystem, const QString& startPath,
@@ -152,6 +158,7 @@ void FilePanel::setFileSystem(std::shared_ptr<winssh::vfs::IFileSystem> fileSyst
 {
     m_fileSystem = std::move(fileSystem);
     m_isLocal = isLocal;
+    m_sudoFiles = false;
     m_label->setText(label);
     m_path.clear();
     m_model->setEntries({}, false);
@@ -328,6 +335,12 @@ void FilePanel::showContextMenu(const QPoint& position)
     QAction* remove = menu.addAction(Language::text("panel.delete") + QStringLiteral("\tF8"), this,
                                      &FilePanel::deleteRequested);
     remove->setEnabled(hasSelection);
+    menu.addSeparator();
+    QAction* sudo = menu.addAction(Language::text("panel.sudoFiles") + QStringLiteral("\tCtrl+Shift+U"), this,
+                                   &FilePanel::sudoRequested);
+    sudo->setCheckable(true);
+    sudo->setChecked(m_sudoFiles);
+    sudo->setEnabled(!m_isLocal && !m_path.isEmpty() && !m_sudoFiles);
     menu.addSeparator();
     menu.addAction(Language::text("panel.refresh") + QStringLiteral("\tCtrl+R"), this, &FilePanel::refresh);
     menu.addSeparator();

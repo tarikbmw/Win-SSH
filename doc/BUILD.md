@@ -41,7 +41,7 @@ CMake remembers option values in the build folder. If you once configured with `
 - A C++20 compiler: GCC 13 or newer on Linux, Visual Studio 2022 on Windows
 - Qt 6.4 or newer (only the Widgets module)
 - Git
-- Internet access during the first configure, to download libvterm (terminal emulation), and also Catch2 (tests) and libssh2 (SSH and SFTP) unless these two are already installed or provided by vcpkg
+- Internet access during the first configure, to download libvterm (terminal emulation), Catch2 (tests) and libssh2 (SSH and SFTP). libssh2 is built from source with the project's SFTP exec-channel extension and needs the OpenSSL development files.
 
 ---
 
@@ -267,6 +267,8 @@ WINSSH_TEST_HOST=127.0.0.1 WINSSH_TEST_PORT=2222 WINSSH_TEST_USER=test WINSSH_TE
 ```
 
 Stop the server with `docker stop winssh-test-sshd`. The same server is handy for trying the application by hand: create a profile for `test@127.0.0.1`, port 2222, password `testpass`.
+
+The sudo integration test also needs `WINSSH_TEST_SUDO_PASSWORD`. Set it to a password that lets the SSH user run `sudo -i`; the test creates, reads, changes and removes a folder under `/root`, and checks a wrong password and reconnection.
 
 ## Continuous integration
 

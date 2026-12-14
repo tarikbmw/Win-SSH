@@ -3,6 +3,7 @@
 #include "AppSettings.h"
 #include "Language.h"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDir>
@@ -25,6 +26,7 @@ ProfileEditDialog::ProfileEditDialog(const Profile& profile, QWidget* parent)
     , m_keyPath(new QLineEdit(profile.keyPath))
     , m_browse(new QPushButton(Language::text("profile.browse")))
     , m_startFolder(new QLineEdit(profile.startFolder))
+    , m_sudoFiles(new QCheckBox(Language::text("profile.sudoFiles")))
 {
     setWindowTitle(profile.host.isEmpty() ? Language::text("profile.newTitle") : Language::text("profile.editTitle"));
     setMinimumWidth(460);
@@ -38,6 +40,7 @@ ProfileEditDialog::ProfileEditDialog(const Profile& profile, QWidget* parent)
     m_name->setPlaceholderText(Language::text("profile.nameHint"));
     m_host->setPlaceholderText(Language::text("profile.hostHint"));
     m_startFolder->setPlaceholderText(Language::text("profile.startFolderHint"));
+    m_sudoFiles->setChecked(profile.sudoFiles);
 
     auto* keyRow = new QHBoxLayout;
     keyRow->addWidget(m_keyPath);
@@ -51,6 +54,7 @@ ProfileEditDialog::ProfileEditDialog(const Profile& profile, QWidget* parent)
     form->addRow(Language::text("profile.auth"), m_auth);
     form->addRow(Language::text("profile.keyFile"), keyRow);
     form->addRow(Language::text("profile.startFolder"), m_startFolder);
+    form->addRow(QString(), m_sudoFiles);
 
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
     connect(buttons, &QDialogButtonBox::accepted, this, &ProfileEditDialog::accept);
@@ -74,6 +78,7 @@ Profile ProfileEditDialog::profile() const
     p.auth = Profile::Auth(m_auth->currentData().toInt());
     p.keyPath = p.auth == Profile::Auth::KeyFile ? m_keyPath->text().trimmed() : QString();
     p.startFolder = m_startFolder->text().trimmed();
+    p.sudoFiles = m_sudoFiles->isChecked();
     p.name = m_name->text().trimmed();
     if (p.name.isEmpty())
         p.name = p.label();

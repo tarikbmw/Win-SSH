@@ -132,6 +132,7 @@ MainWindow::MainWindow(QWidget* parent)
         connect(panel, &FilePanel::editRequested, this, [this, panel] { editFile(panel); });
         connect(panel, &FilePanel::deleteRequested, this, [this, panel] { deleteSelected(panel); });
         connect(panel, &FilePanel::newFolderRequested, this, [this, panel] { createFolder(panel); });
+        connect(panel, &FilePanel::sudoRequested, this, [this, panel] { enableSudo(panel); });
         connect(panel, &FilePanel::panelDropped, this, [this, panel] { copyToOtherPanel(otherPanel(panel)); });
         connect(panel, &FilePanel::filesDropped, this,
                 [this, panel](const QStringList& paths) { copyDroppedFiles(panel, paths); });
@@ -376,6 +377,14 @@ void MainWindow::connectToProfile(const Profile& profile)
     }
     if (!ok)
         return;
+    QString sudoPassword;
+    if (profile.sudoFiles) {
+        sudoPassword = QInputDialog::getText(this, Language::text("connect.promptTitle").arg(profile.name),
+                                             Language::text("connect.sudoPasswordPrompt").arg(profile.user),
+                                             QLineEdit::Password, {}, &ok);
+        if (!ok)
+            return;
+    }
 
     auto* connection = new RemoteConnection(this);
     m_connection = connection;
@@ -392,7 +401,9 @@ void MainWindow::connectToProfile(const Profile& profile)
         m_disconnectAction->setEnabled(true);
         if (m_right->isLocal())
             m_rightLocalPath = m_right->currentPath(); // to come back to after disconnecting
-        m_right->setFileSystem(connection->fileSystem(), connection->startPath(), false, connection->label());
+        m_right->setFileSystem(connection->fileSystem(), connection->startPath(), false,
+                               connection->label() + (connection->sudoFiles() ? Language::text("panel.sudoSuffix") : QString()));
+        m_right->setSudoFiles(connection->sudoFiles());
         updateCopyActionTexts();
         m_console->reset();
         // The window may have been resized while the connection was being made.
@@ -401,11 +412,27 @@ void MainWindow::connectToProfile(const Profile& profile)
         statusBar()->showMessage(Language::text("status.connected").arg(connection->label()));
         m_console->setFocus();
     });
+    connect(connection, &RemoteConnection::sudoEnabled, this, [this, connection] {
+        if (m_connection != connection)
+            return;
+        const std::shared_ptr<vfs::IFileSystem> previous = m_right->fileSystem();
+        m_editor->replaceFileSystem(previous, connection->fileSystem());
+        const QString path = m_right->currentPath().isEmpty() ? connection->startPath() : m_right->currentPath();
+        m_right->setFileSystem(connection->fileSystem(), path, false,
+                               connection->label() + Language::text("panel.sudoSuffix"));
+        m_right->setSudoFiles(true);
+        updateCopyActionTexts();
+        statusBar()->showMessage(Language::text("status.sudoEnabled").arg(connection->label()), 8000);
+    });
+    connect(connection, &RemoteConnection::sudoFailed, this, [this, connection](const QString& message) {
+        statusBar()->showMessage(Language::text("status.connected").arg(connection->label()));
+        QMessageBox::warning(this, appTitle(), Language::text("sudo.failed").arg(message));
+    });
     connect(connection, &RemoteConnection::shellOutput, m_console, &TerminalWidget::feed);
     connect(connection, &RemoteConnection::closed, this,
             [this] { disconnectFromServer(Language::text("console.connectionClosed")); });
 
-    connection->open(profile, secret, m_console->columns(), m_console->rows());
+    connection->open(profile, secret, sudoPassword, m_console->columns(), m_console->rows());
 }
 
 void MainWindow::disconnectFromServer(const QString& consoleMessage)
@@ -641,6 +668,25 @@ void MainWindow::createFolder(FilePanel* panel)
                 if (panel)
                     panel->navigateTo(panel->currentPath(), name); // reload, with the new folder selected
             });
+}
+
+void MainWindow::enableSudo(FilePanel* panel)
+{
+    if (!m_isConnected || !m_connection || panel->isLocal() || m_connection->sudoFiles())
+        return;
+    if (m_connection->sudoPending()) {
+        statusBar()->showMessage(Language::text("status.sudoEnabling").arg(m_connection->label()), 5000);
+        return;
+    }
+
+    bool ok = false;
+    const QString password = QInputDialog::getText(this, Language::text("connect.promptTitle").arg(m_connection->label()),
+                                                   Language::text("connect.sudoPasswordPrompt").arg(m_connection->label()),
+                                                   QLineEdit::Password, {}, &ok);
+    if (!ok)
+        return;
+    statusBar()->showMessage(Language::text("status.sudoEnabling").arg(m_connection->label()));
+    m_connection->enableSudo(password);
 }
 
 // Copies on worker threads, with a progress dialog and an entry in the
